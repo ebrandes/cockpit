@@ -35,3 +35,10 @@ Cada conta tem a própria pasta de login (`CLAUDE_CONFIG_DIR`): `a` = `~/.claude
 - na primeira vez numa conta nova, faça `/login` dentro do Claude
 - trocar exige sair e abrir de novo (a conta é fixada ao iniciar); a worktree continua lá
 - o painel mostra a conta ativa e sugere trocar quando um limite passa de 95%
+
+## Duas contas com auto-troca
+- `super-claude --setup` loga as contas a e b (abre o navegador uma vez para cada)
+- ao passar de 97% em qualquer limite, o painel pede a troca; o launcher fecha o Claude e reabre na outra conta com
+  `--resume` (mesma conversa e worktree). As duas contas compartilham a pasta `projects` (link/junction) por isso.
+- se a outra conta também está cheia, só avisa e espera o reset · `--sem-auto` desliga · `--trocar` troca na mão
+- tema: `/tema` (próximo), `/tema nome`, `/tema lista`

@@ -126,6 +126,7 @@ async function refreshMeter($: { session: { usage: () => Promise<Parameters<type
     const next = toMeter(await $.session.usage())
     const cur = await read($, meter)
     if (JSON.stringify(cur) !== JSON.stringify(next)) await update($, meter, () => next)
+    void maybeSwitch($ as never, next.limits)
   } catch {
     /* sem leitura agora: tenta no próximo ciclo */
   }
@@ -135,6 +136,37 @@ async function applyTheme($: Parameters<typeof refreshMeter>[0] & { store: { set
   await update($, theme, () => name)
   await $.store.set('cockpit.theme', name)
   await $.ui.open({ id: PANE, title: 'cockpit', backgroundColor: (THEMES[name] ?? MIDNIGHT).bg })
+}
+
+// ── Conta: grava o uso desta conta e pede ao launcher para trocar quando o limite enche ──
+const SWITCH_AT = 97
+let switchAsked = false
+async function maybeSwitch($: { env: { get: (n: string) => Promise<string | undefined> }; fs: { read: (p: string) => Promise<string>; write: (p: string, d: string) => Promise<unknown> }; session: { id: () => Promise<string>; root: () => Promise<string> }; ui: { toast: (t: string, o?: { timeoutMs?: number }) => void }; clock: { now: () => Promise<number> } }, limits: readonly Limit[]) {
+  const home = await $.env.get('SUPER_CLAUDE_HOME').catch(() => undefined)
+  const acct = await $.env.get('SUPER_CLAUDE_ACCOUNT').catch(() => undefined)
+  if (!home || !acct || limits.length === 0) return
+  const worst = limits.reduce((a, b) => (b.percentUsed > a.percentUsed ? b : a))
+  const now = await $.clock.now()
+  await $.fs.write(`${home}/limits-${acct}.json`, JSON.stringify({ percent: worst.percentUsed, resetsAt: worst.resetsAt ?? null, at: now })).catch(() => undefined)
+  if ((await $.env.get('SUPER_CLAUDE_AUTO').catch(() => undefined)) !== '1' || switchAsked || worst.percentUsed < SWITCH_AT) return
+  // a outra conta tem folga? (sem registro = nunca usada neste launcher: tenta)
+  const other = acct === 'a' ? 'b' : 'a'
+  try {
+    const o = JSON.parse(await $.fs.read(`${home}/limits-${other}.json`)) as { percent: number; resetsAt: string | null }
+    const stillFull = o.percent >= SWITCH_AT && (o.resetsAt === null || Date.parse(o.resetsAt) > now)
+    if (stillFull) {
+      switchAsked = true
+      $.ui.toast(`Conta ${acct} e conta ${other} com limite cheio. Aguarde o reset (${worst.resetsAt ?? '?'}).`, { timeoutMs: 12000 })
+      return
+    }
+  } catch {
+    /* sem leitura da outra conta */
+  }
+  switchAsked = true
+  const sid = await $.session.id()
+  const cwd = await $.session.root()
+  await $.fs.write(`${home}/switch`, `${sid}\n${cwd}\n`)
+  $.ui.toast(`Limite da conta ${acct} em ${Math.round(worst.percentUsed)}%: trocando para a conta ${other} e continuando a conversa…`, { timeoutMs: 15000 })
 }
 
 let startDir = ''
@@ -163,12 +195,13 @@ export const register: Register = on => {
           isReadOnly: true,
         }),
       () => $.command.register({ name: 'conselho', description: 'Pede conselho ao advisor (fable high → opus 5.5 high): /conselho <pergunta>' }),
+      () => $.command.register({ name: 'tema', description: 'Troca o tema do painel: /tema (próximo) · /tema <nome> · /tema lista' }),
       () => $.command.register({ name: 'anotada', description: 'Envia ao Claude o PNG anotado mais recente de Downloads: /anotada <o que quer saber>' }),
       () => $.command.register({ name: 'anotar', description: 'Abre o anotador de prints no navegador (cole com Ctrl+V, marque, copie e cole aqui)' }),
       () =>
         $.command.register({
           name: 'cockpit',
-          description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /anotada · /conselho <pergunta>',
+          description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /tema · /anotar · /anotada · /conselho <pergunta>',
         }),
     ]
     const failed: string[] = []
@@ -244,6 +277,17 @@ export const register: Register = on => {
     const ask = e.args.trim() || 'Descreva o que está marcado e o que as marcações pedem.'
     void $.prompt.submit({ text: `Leia a imagem anotada em ${dir}/${newest.name} (as setas, caixas e textos são instruções minhas). ${ask}` })
     return { text: `Enviando ${newest.name} ao Claude…` }
+  })
+
+  on('command.run', { command: 'tema' }, async ($, e) => {
+    const names = Object.keys(THEMES)
+    const arg = e.args.trim()
+    const cur = await read($, theme)
+    if (arg === 'lista') return { text: `Temas: ${names.map(n => (n === cur ? `[${n}]` : n)).join(' · ')}` }
+    const pick = arg === '' ? names[(names.indexOf(cur) + 1) % names.length] : arg
+    if (!pick || !THEMES[pick]) return { text: `Tema "${arg}" não existe. Temas: ${names.join(' · ')}` }
+    await applyTheme($ as never, pick)
+    return { text: `Tema: ${pick}  (/tema para o próximo · /tema lista)` }
   })
 
   on('command.run', { command: 'cockpit' }, async ($, e) => {
