@@ -131,27 +131,35 @@ export const register: Register = on => {
     if (typeof savedRouter === 'boolean') await update($, routerOn, () => savedRouter)
 
     void $.ui.open({ id: PANE, title: 'cockpit' })
-    try {
-      await $.tool.register({
-        name: 'advisor',
-        title: 'Advisor',
-        description:
-          'Consulta o advisor sênior (fable high, com opus 5.5 high de reserva). Use antes de decisões de arquitetura, ' +
-          'quando estiver travado, ou antes de dar o trabalho por concluído. Passe a pergunta e o contexto essencial.',
-        inputSchema: { type: 'object', properties: { question: { type: 'string' }, context: { type: 'string' } }, required: ['question'] },
-        isReadOnly: true,
-      })
-      await $.command.register({
-        name: 'conselho',
-        description: 'Pede conselho ao advisor (fable high → opus 5.5 high): /conselho <pergunta>',
-      })
-      await $.command.register({
-        name: 'cockpit',
-        description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /conselho <pergunta>',
-      })
-    } catch (err) {
-      $.ui.toast(`cockpit: registro falhou (${String(err).slice(0, 80)})`)
+    // cada registro isolado: uma falha não derruba os outros
+    const attempts: Array<() => Promise<unknown>> = [
+      () =>
+        $.tool.register({
+          name: 'advisor',
+          title: 'Advisor',
+          description:
+            'Consulta o advisor sênior (fable high, com opus 5.5 high de reserva). Use antes de decisões de arquitetura, ' +
+            'quando estiver travado, ou antes de dar o trabalho por concluído. Passe a pergunta e o contexto essencial.',
+          inputSchema: { type: 'object', properties: { question: { type: 'string' }, context: { type: 'string' } }, required: ['question'] },
+          isReadOnly: true,
+        }),
+      () => $.command.register({ name: 'conselho', description: 'Pede conselho ao advisor (fable high → opus 5.5 high): /conselho <pergunta>' }),
+      () => $.command.register({ name: 'anotar', description: 'Abre o anotador de prints no navegador (cole com Ctrl+V, marque, copie e cole aqui)' }),
+      () =>
+        $.command.register({
+          name: 'cockpit',
+          description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /conselho <pergunta>',
+        }),
+    ]
+    const failed: string[] = []
+    for (const run of attempts) {
+      try {
+        await run()
+      } catch (err) {
+        failed.push(String(err).slice(0, 60))
+      }
     }
+    if (failed.length > 0) $.ui.toast(`cockpit: ${failed.length} registro(s) falharam: ${failed[0]}`)
     await update($, model, () => '')
     void $.session.model().then(m => update($, model, () => m))
     void $.session.usage().then(u => update($, meter, () => toMeter(u)))
