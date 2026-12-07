@@ -4,7 +4,7 @@ param([switch]$Quiet, [string]$Only = '')
 function Say($m) { if (-not $Quiet) { Write-Host $m } }
 $inside = git rev-parse --is-inside-work-tree 2>$null
 if ($inside -ne 'true') { Say 'wt-clean: fora de um repositório git.'; return }
-$common = (Resolve-Path (git rev-parse --git-common-dir)).Path
+$common = (Resolve-Path (git rev-parse --git-common-dir)).Path -replace '\\', '/'
 $main = (Split-Path $common -Parent) -replace '\\', '/'
 git -C $main fetch --quiet origin 2>$null | Out-Null
 $base = git -C $main symbolic-ref --short refs/remotes/origin/HEAD 2>$null
@@ -22,7 +22,20 @@ foreach ($line in $lines) {
   if ($wt -notlike '*/.claude/worktrees/*' -and $wt -notlike '*/sc-*') { $wt = $null; continue }
   if ($onlyN -and $onlyN -ne $wt) { $wt = $null; continue }
   if (-not $br) { Say "mantida  $wt  (sem branch)"; $kept++; $wt = $null; continue }
-  if (git -C $wt status --porcelain) { Say "mantida  $br  (alterações sem commit)"; $kept++; $wt = $null; continue }
+  # sessão ainda aberta? (pid gravado pelo launcher). Sem pid: só vale se o worktree está parado há 30+ min.
+  $leaf = Split-Path $wt -Leaf
+  $pidf = Join-Path (Join-Path $common 'super-claude-live') "$leaf.pid"
+  if (Test-Path $pidf) {
+    $livePid = [int]((Get-Content $pidf -Raw).Trim())
+    if (Get-Process -Id $livePid -ErrorAction SilentlyContinue) { Say "mantida  $br  (sessão aberta)"; $kept++; $wt = $null; continue }
+    Remove-Item $pidf -Force -ErrorAction SilentlyContinue
+  } else {
+    $gd = git -C $wt rev-parse --absolute-git-dir 2>$null
+    if (-not $Only -and $gd -and ((Get-Item $gd).LastWriteTime -gt (Get-Date).AddMinutes(-30))) { Say "mantida  $br  (recente, sem registro de sessão)"; $kept++; $wt = $null; continue }
+  }
+  # arquivos soltos em .claude/ (configs locais da sessão) não contam como trabalho; o resto conta
+  $real = @(git -C $wt status --porcelain --untracked-files=all) | Where-Object { $_ -and $_ -notmatch '^\?\? \.claude/' }
+  if ($real.Count -gt 0) { Say "mantida  $br  (alterações sem commit: $($real[0].Trim()) ...)"; $kept++; $wt = $null; continue }
   $tip = git -C $main rev-parse "refs/heads/$br"
   $moved = @(git -C $main reflog show "refs/heads/$br").Count
   $merged = $false
@@ -32,10 +45,10 @@ foreach ($line in $lines) {
     $heads = @(gh pr list --head $br --state merged --json headRefOid --jq '.[].headRefOid' 2>$null)
     if ($heads -contains $tip) { $merged = $true }
   }
-  if (-not $merged -and $moved -le 1 -and $Only) { $merged = $true }
+  if (-not $merged -and $moved -le 1) { $merged = $true }   # sessão encerrada sem commit nem alteração: nada a perder
   if (-not $merged) { Say "mantida  $br  (não mergeada em $($base -replace '^origin/',''))"; $kept++; $wt = $null; continue }
-  git -C $main worktree remove $wt 2>$null
-  if ($LASTEXITCODE -eq 0) { git -C $main branch -D $br 2>&1 | Out-Null; Say "apagada  $br  (mergeada, nada perdido)"; $removed++ }
+  git -C $main worktree remove --force $wt 2>$null
+  if ($LASTEXITCODE -eq 0) { git -C $main branch -D $br 2>&1 | Out-Null; Say "apagada  $br  (nada a perder)"; $removed++ }
   else { Say "mantida  $br  (git recusou remover)"; $kept++ }
   $wt = $null
 }

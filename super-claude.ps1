@@ -38,13 +38,22 @@ if ($useWt) {
   $name = 'sc-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
   $root = (git rev-parse --show-toplevel)
   $wtArgs = @('--worktree', $name)
+  # registra que esta sessão está viva (pid) para a varredura de outras sessões não apagar a worktree
+  $commonDir = (Resolve-Path (git rev-parse --git-common-dir)).Path
+  $live = Join-Path $commonDir 'super-claude-live'
+  New-Item -ItemType Directory -Force -Path $live | Out-Null
+  Set-Content -Path (Join-Path $live "$name.pid") -Value $PID
   Write-Host "super-claude: worktree $name (apagada sozinha depois de mergeada)"
 }
 
-& claude --plugin-dir $cockpit --dangerously-skip-permissions @wtArgs @rest
-
-if ($useWt) {
-  $path = Join-Path (Join-Path $root '.claude') (Join-Path 'worktrees' $name)
-  if (Test-Path $path) { & (Join-Path $cockpit 'wt-clean.ps1') -Only $path }
-  Write-Host ("Para limpar depois do merge: & '" + (Join-Path $cockpit 'wt-clean.ps1') + "'")
+# try/finally: roda a limpeza também quando você sai com Ctrl+C
+try {
+  & claude --plugin-dir $cockpit --dangerously-skip-permissions @wtArgs @rest
+} finally {
+  if ($useWt) {
+    Remove-Item (Join-Path $live "$name.pid") -Force -ErrorAction SilentlyContinue
+    $path = Join-Path (Join-Path $root '.claude') (Join-Path 'worktrees' $name)
+    if (Test-Path $path) { & (Join-Path $cockpit 'wt-clean.ps1') -Only $path }
+    Write-Host ("Para limpar depois do merge: & '" + (Join-Path $cockpit 'wt-clean.ps1') + "'")
+  }
 }

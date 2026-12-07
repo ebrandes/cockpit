@@ -32,8 +32,24 @@ handle() {
   case "$wt" in */.claude/worktrees/*|*/sc-*) ;; *) return ;; esac     # só as nossas
   if [ -n "$only" ] && [ "$(git -C "$only" rev-parse --show-toplevel 2>/dev/null)" != "$wt" ]; then return; fi
   if [ -z "$br" ]; then say "mantida  $wt  (sem branch)"; kept=$((kept+1)); return; fi
-  if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
-    say "mantida  $br  (alterações sem commit)"; kept=$((kept+1)); return
+  # sessão ainda aberta? (pid gravado pelo launcher). Sem pid: só vale se o worktree está parado há 30+ min.
+  local name pidf pid
+  name="$(basename "$wt")"; pidf="$common/super-claude-live/$name.pid"
+  if [ -f "$pidf" ]; then
+    pid="$(cat "$pidf" 2>/dev/null)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then say "mantida  $br  (sessão aberta)"; kept=$((kept+1)); return; fi
+    rm -f "$pidf"
+  else
+    local gd; gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)"
+    if [ -z "$only" ] && [ -n "$gd" ] && [ -z "$(find "$gd" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
+      say "mantida  $br  (recente, sem registro de sessão)"; kept=$((kept+1)); return
+    fi
+  fi
+  # arquivos soltos em .claude/ (configs locais da sessão) não contam como trabalho; o resto conta
+  local real
+  real="$(git -C "$wt" status --porcelain --untracked-files=all 2>/dev/null | grep -v '^?? \.claude/')"
+  if [ -n "$real" ]; then
+    say "mantida  $br  (alterações sem commit: $(echo "$real" | head -1 | sed 's/^ *//') ...)"; kept=$((kept+1)); return
   fi
   local tip merged=0 moved
   tip="$(git -C "$main_wt" rev-parse "refs/heads/$br")"
@@ -45,13 +61,13 @@ handle() {
   if [ "$merged" = 0 ] && command -v gh >/dev/null 2>&1; then
     gh pr list --head "$br" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null | grep -qx "$tip" && merged=1
   fi
-  if [ "$merged" = 0 ] && [ "$moved" -le 1 ] && [ "$only" != "" ]; then
-    merged=1   # sessão atual sem nenhum commit: não há o que perder
+  if [ "$merged" = 0 ] && [ "$moved" -le 1 ]; then
+    merged=1   # sessão encerrada sem nenhum commit nem alteração: não há o que perder
   fi
   if [ "$merged" = 0 ]; then say "mantida  $br  (não mergeada em ${base#origin/})"; kept=$((kept+1)); return; fi
-  if git -C "$main_wt" worktree remove "$wt" 2>/dev/null; then
+  if git -C "$main_wt" worktree remove --force "$wt" 2>/dev/null; then   # --force só por causa do .claude/ solto, já verificado acima
     git -C "$main_wt" branch -D "$br" >/dev/null 2>&1
-    say "apagada  $br  (mergeada, nada perdido)"; removed=$((removed+1))
+    say "apagada  $br  (nada a perder)"; removed=$((removed+1))
   else
     say "mantida  $br  (git recusou remover)"; kept=$((kept+1))
   fi

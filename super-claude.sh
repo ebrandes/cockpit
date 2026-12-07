@@ -36,15 +36,22 @@ wt_args=(); name=""
 if [ "$use_wt" = 1 ]; then
   bash "$DIR/wt-clean.sh" --quiet                       # varre sobras já mergeadas
   name="sc-$(date +%Y%m%d-%H%M%S)"
+  # registra que esta sessão está viva (pid) para a varredura de outras sessões não apagar a worktree
+  live="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/super-claude-live"
+  mkdir -p "$live" && echo $$ > "$live/$name.pid"
   wt_args=(--worktree "$name")
   echo "super-claude: worktree $name (apagada sozinha depois de mergeada)"
 fi
 
+# Ctrl+C vai para o launcher e para o claude juntos: o trap faz o launcher sobreviver e limpar depois
+trap : INT TERM HUP
 # ${arr[@]+...}: compatível com o bash 3.2 do macOS quando o array está vazio
 claude --plugin-dir "$DIR" --dangerously-skip-permissions ${wt_args[@]+"${wt_args[@]}"} ${args[@]+"${args[@]}"}
 rc=$?
 
+trap - INT TERM HUP
 if [ "$use_wt" = 1 ]; then
+  [ -n "$live" ] && rm -f "$live/$name.pid"
   root="$(git rev-parse --show-toplevel 2>/dev/null)"
   [ -d "$root/.claude/worktrees/$name" ] && bash "$DIR/wt-clean.sh" --only "$root/.claude/worktrees/$name"
   echo "Para limpar depois do merge: bash \"$DIR/wt-clean.sh\""

@@ -52,7 +52,7 @@ async function readTrees(run: Run, here: string): Promise<Tree[]> {
     const path = /^worktree (.+)$/m.exec(block)?.[1]?.replace(/\\/g, '/')
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]
     if (!path || !branch || !(/\/\.claude\/worktrees\//.test(path) || /\/sc-[^/]*$/.test(path))) continue
-    const changes = (await run(['git', '-C', path, 'status', '--porcelain'])).stdout.split('\n').filter(l => l.trim() !== '').length
+    const changes = (await run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=all'])).stdout.split('\n').filter(l => l.trim() !== '' && !l.startsWith('?? .claude/')).length
     const dirty = changes > 0
     const merged = (await run(['git', 'merge-base', '--is-ancestor', branch, base])).exitCode === 0
     const moved = (await run(['git', 'reflog', 'show', `refs/heads/${branch}`])).stdout.trim().split('\n').length > 1
