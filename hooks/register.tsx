@@ -147,7 +147,7 @@ export const register: Register = on => {
       })
       await $.command.register({
         name: 'cockpit',
-        description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /cockpit anotar · /conselho <pergunta>',
+        description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /conselho <pergunta>',
       })
     } catch (err) {
       $.ui.toast(`cockpit: registro falhou (${String(err).slice(0, 80)})`)
@@ -184,6 +184,19 @@ export const register: Register = on => {
     await update($, advisor, a => ({ calls: a.calls + 1, last: r.by || 'falhou', fallbacks: a.fallbacks + (r.fellBack && r.by ? 1 : 0), busy: false }))
     if (!r.text) return { text: `Advisor indisponível (${r.errors.join(' | ')})` }
     return { text: `[advisor: ${r.by}${r.fellBack ? ' · reserva' : ''}]\n${r.text}` }
+  })
+
+  on('command.run', { command: 'anotar' }, async $ => {
+    const { platform } = await $.session.info()
+    const argv =
+      platform === 'macos' ? ['open', ANNOTATOR] : platform === 'windows' ? ['cmd', '/c', 'start', '', ANNOTATOR] : ['xdg-open', ANNOTATOR]
+    try {
+      const r = await $.process.run(argv)
+      if (r.exitCode === 0) return { text: 'Anotador aberto no navegador. Cole o print com Ctrl+V, marque, clique em "copiar imagem" e cole aqui com Ctrl+V.' }
+    } catch {
+      /* cai no link abaixo */
+    }
+    return { text: `Não consegui abrir o navegador. Abra: ${ANNOTATOR}` }
   })
 
   on('command.run', { command: 'cockpit' }, async ($, e) => {

@@ -9,7 +9,7 @@ Comandos:
 - `/cockpit` abre o painel
 - `/cockpit temas` lista os temas · `/cockpit tema nord` troca (fica salvo)
 - `/cockpit router on|off`
-- `/cockpit anotar` link do anotador de prints
+- `/anotar` abre o anotador de prints no navegador
 
 Temas ficam no objeto `THEMES` em `hooks/register.tsx`; regras do router em `classify()`.
 
