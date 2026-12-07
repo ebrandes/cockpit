@@ -17,6 +17,7 @@ const agents = atom({ plugin: 'cockpit', key: 'agents' } as const, [] as Agent[]
 const turn = atom({ plugin: 'cockpit', key: 'turn' } as const, { startUsd: 0, lastUsd: 0 } as Turn)
 const advisor = atom({ plugin: 'cockpit', key: 'advisor' } as const, { calls: 0, last: '', fallbacks: 0, busy: false } as AdvisorState, { shape: 'advisor-1' })
 const trees = atom({ plugin: 'cockpit', key: 'trees' } as const, [] as Tree[], { shape: 'trees-1' })
+const account = atom({ plugin: 'cockpit', key: 'account' } as const, '')
 const tick = atom({ plugin: 'cockpit', key: 'tick' } as const, 0)
 
 // ─── Temas (edite / adicione à vontade) ───────────────────────────────────────
@@ -51,11 +52,12 @@ async function readTrees(run: Run, here: string): Promise<Tree[]> {
     const path = /^worktree (.+)$/m.exec(block)?.[1]?.replace(/\\/g, '/')
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]
     if (!path || !branch || !(/\/\.claude\/worktrees\//.test(path) || /\/sc-[^/]*$/.test(path))) continue
-    const dirty = (await run(['git', '-C', path, 'status', '--porcelain'])).stdout.trim() !== ''
+    const changes = (await run(['git', '-C', path, 'status', '--porcelain'])).stdout.split('\n').filter(l => l.trim() !== '').length
+    const dirty = changes > 0
     const merged = (await run(['git', 'merge-base', '--is-ancestor', branch, base])).exitCode === 0
     const moved = (await run(['git', 'reflog', 'show', `refs/heads/${branch}`])).stdout.trim().split('\n').length > 1
     const isHere = here.replace(/\\/g, '/').startsWith(path)
-    out.push({ branch, dirty, merged: merged && moved, isHere })
+    out.push({ branch, dirty, changes, merged: merged && moved, isHere })
   }
   return out
 }
@@ -121,6 +123,7 @@ export const register: Register = on => {
   // ─── Início: comando, painel e relógio ────────────────────────────────────
   on('session.start', async ($, e, next) => {
     startDir = e.cwd
+    void $.env.get('SUPER_CLAUDE_ACCOUNT').then(v => update($, account, () => v ?? '')).catch(() => undefined)
     void refreshTrees($, startDir)
     const saved = await $.store.get('cockpit.theme')
     if (typeof saved === 'string' && THEMES[saved]) await update($, theme, () => saved)
@@ -284,10 +287,11 @@ export const register: Register = on => {
     const t = await read($, turn)
     const list = await read($, agents)
     const adv = await read($, advisor)
+    const acct = await read($, account)
     const wts = await read($, trees)
     const now = (await read($, tick)) || Date.now()
     const mdl = shortModel((await read($, model)) || '—')
-    const eff = (await read($, effort)) || '—'
+    const eff = (await read($, effort)) || 'padrão (até o 1º turno)'
     const w = Math.max(8, Math.min(18, (e.props.bodyColumns ?? 30) - 14))
 
     const Section = (p: { title: string; children?: RenderChildren }) => (
@@ -322,6 +326,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" paddingX={1}>
         <Section title="modelo">
+          {acct !== '' && <Row k="conta" v={acct} color={c.accent} />}
           <Row k="modelo" v={mdl} color={c.accent} />
           <Row k="esforço" v={eff} />
           <Row k="router" v={rOn ? (r ? `${r.tier} · ${r.why}` : 'aguardando') : 'desligado'} color={rOn ? c.text : c.muted} />
@@ -334,11 +339,6 @@ export const register: Register = on => {
           {ctx !== undefined && ctx >= 65 && (
             <Button label="compactar agora" onPress={() => void $.session.compact()} />
           )}
-        </Section>
-
-        <Section title="gasto (estimativa)">
-          <Row k="conversa" v={usd(m.usd)} />
-          <Row k="último turno" v={usd(t.lastUsd)} />
         </Section>
 
         <Section title="limites">
@@ -355,6 +355,9 @@ export const register: Register = on => {
               </Box>
             )
           })}
+          {m.limits.some(l => l.percentUsed >= 95) && (
+            <Text color={c.warn}>limite quase no fim: saia e rode `super-claude --trocar`</Text>
+          )}
         </Section>
 
         <Section title="advisor">
@@ -368,9 +371,9 @@ export const register: Register = on => {
           {wts.length === 0 && <Text color={c.muted}>nenhuma do super-claude</Text>}
           {wts.map(w => (
             <Box justifyContent="space-between">
-              <Text color={w.isHere ? c.accent : c.text}>{w.isHere ? '● ' : ''}{w.branch.replace(/^sc-/, '')}</Text>
+              <Text color={w.isHere ? c.accent : c.text}>{w.isHere ? '● ' : ''}{w.branch.replace(/^worktree-/, '').replace(/^sc-/, '')}</Text>
               <Text color={w.merged && !w.dirty ? c.good : w.dirty ? c.warn : c.muted}>
-                {w.dirty ? 'alterada' : w.merged ? 'mergeada' : 'em andamento'}
+                {w.dirty ? `${w.changes} alteraç${w.changes === 1 ? 'ão' : 'ões'}` : w.merged ? 'mergeada' : 'em andamento'}
               </Text>
             </Box>
           ))}

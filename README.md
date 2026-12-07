@@ -27,3 +27,10 @@ Qualquer dúvida, mantém e diz o motivo. Na próxima abertura ele também varre
 Windows (PowerShell 5/7 e Git Bash/MSYS2), macOS (zsh/bash 3.2, PowerShell 7) e Linux. Os scripts `.sh` não usam
 recursos de bash 4+, e os `.ps1` montam caminhos com `Join-Path`. No Mac/Linux use `./install.sh`; em qualquer
 sistema com PowerShell, `pwsh -File install.ps1`.
+
+## Duas contas
+Cada conta tem a própria pasta de login (`CLAUDE_CONFIG_DIR`): `a` = `~/.claude` (a de sempre), `b` = `~/.claude-b`.
+- `super-claude --trocar` alterna a<->b e lembra a escolha · `super-claude --conta b` escolhe · `super-claude --contas` mostra a ativa
+- na primeira vez numa conta nova, faça `/login` dentro do Claude
+- trocar exige sair e abrir de novo (a conta é fixada ao iniciar); a worktree continua lá
+- o painel mostra a conta ativa e sugere trocar quando um limite passa de 95%

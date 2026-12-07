@@ -16,7 +16,6 @@ test('o painel mostra contexto, gasto e conselho de compactar', async ($, on) =>
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: /vale compactar agora/ }))?.text).toContain('vale compactar')
-    expect((await ui.find({ type: 'Text', text: /\$1\.23/ }))?.text).toBe('$1.23')
     expect((await ui.find({ type: 'Text', text: /restam 38%/ }))?.text).toBe('restam 38%')
     await ui.unmount()
   }

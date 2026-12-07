@@ -3,7 +3,7 @@ export type Agent = { id: string; type: string; desc: string; model: string; sta
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 export type Meter = { ctxPct?: number; ctxTokens?: number; window?: number; usd?: number; limits: Limit[] }
 export type AdvisorState = { calls: number; last: string; fallbacks: number; busy: boolean }
-export type Tree = { branch: string; dirty: boolean; merged: boolean; isHere: boolean }
+export type Tree = { branch: string; dirty: boolean; changes: number; merged: boolean; isHere: boolean }
 export type Turn = { startUsd: number; lastUsd: number }
 
 declare module 'claude-code' {
@@ -17,6 +17,7 @@ declare module 'claude-code' {
       meter: Shaped<Meter>
       agents: Shaped<Agent[]>
       turn: Turn
+      account: string
       trees: Shaped<Tree[]>
       advisor: Shaped<AdvisorState>
       tick: number
