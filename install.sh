@@ -15,10 +15,7 @@ for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
   cat >> "$rc" <<EOT
 
 $BEGIN
-super-claude() {
-  export CLAUDE_CODE_NO_FLICKER="\${CLAUDE_CODE_NO_FLICKER:-1}"
-  claude --plugin-dir "$DIR" --dangerously-skip-permissions "\$@"
-}
+super-claude() { "$DIR/super-claude.sh" "\$@"; }
 $END
 EOT
   echo "ok: super-claude instalado em $rc (backup: $rc.bak)"

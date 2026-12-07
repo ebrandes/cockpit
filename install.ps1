@@ -25,10 +25,7 @@ $text = [regex]::Replace($text, '(?im)^[ \t]*(Set-Alias|New-Alias|sal)[ \t]+(-Na
 
 $new = @"
 $begin
-function super-claude {
-  if (-not `$env:CLAUDE_CODE_NO_FLICKER) { `$env:CLAUDE_CODE_NO_FLICKER = '1' }
-  & claude --plugin-dir '$dir' --dangerously-skip-permissions @args
-}
+function super-claude { & '$dir\super-claude.ps1' @args }
 $end
 "@
 Set-Content -Path $PROFILE -Value ($text.TrimEnd() + "`r`n`r`n" + $new + "`r`n") -Encoding UTF8
