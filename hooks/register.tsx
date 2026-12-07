@@ -118,6 +118,17 @@ async function refreshTrees($: { process: { run: Run } } & Parameters<typeof upd
   }
 }
 
+// Lê o uso agora e só atualiza o painel se algo mudou (evita redesenho à toa).
+async function refreshMeter($: { session: { usage: () => Promise<Parameters<typeof toMeter>[0]> } } & Parameters<typeof update>[0]) {
+  try {
+    const next = toMeter(await $.session.usage())
+    const cur = await read($, meter)
+    if (JSON.stringify(cur) !== JSON.stringify(next)) await update($, meter, () => next)
+  } catch {
+    /* sem leitura agora: tenta no próximo ciclo */
+  }
+}
+
 let startDir = ''
 export const register: Register = on => {
   // ─── Início: comando, painel e relógio ────────────────────────────────────
@@ -164,10 +175,13 @@ export const register: Register = on => {
     void $.session.model().then(m => update($, model, () => m))
     void $.session.usage().then(u => update($, meter, () => toMeter(u)))
 
-    // Redesenha a cada 30s para os contadores de reset andarem.
-    $.clock.every(30_000, () => {
+    // Ao vivo: relógio e uso a cada 3s; worktrees (git) a cada 12s.
+    let beat = 0
+    $.clock.every(3_000, () => {
+      beat += 1
       void $.clock.now().then(now => update($, tick, () => now))
-      void refreshTrees($, startDir)
+      void refreshMeter($)
+      if (beat % 4 === 0) void refreshTrees($, startDir)
     })
     void $.clock.now().then(now => update($, tick, () => now))
 
@@ -268,6 +282,7 @@ export const register: Register = on => {
   })
 
   on('turn.step', async function* ($, e, next) {
+    void refreshMeter($)
     if (e.agentId !== undefined) return yield* next(e)
     const r = (await read($, routerOn)) ? await read($, route) : null
     const sent = r ? { ...e, model: r.model, effort: r.effort } : e
