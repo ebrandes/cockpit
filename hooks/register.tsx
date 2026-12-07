@@ -21,15 +21,15 @@ const account = atom({ plugin: 'cockpit', key: 'account' } as const, '')
 const tick = atom({ plugin: 'cockpit', key: 'tick' } as const, 0)
 
 // ─── Temas (edite / adicione à vontade) ───────────────────────────────────────
-type Palette = { accent: string; text: string; muted: string; faint: string; good: string; warn: string; bad: string }
-const MIDNIGHT: Palette = { accent: '#58a6ff', text: '#d7dce2', muted: '#8b949e', faint: '#3b4252', good: '#7ee787', warn: '#e3b341', bad: '#ff7b72' }
+type Palette = { bg: string; accent: string; text: string; muted: string; faint: string; good: string; warn: string; bad: string }
+const MIDNIGHT: Palette = { bg: '#0d1117', accent: '#58a6ff', text: '#d7dce2', muted: '#a0a8b3', faint: '#3b4252', good: '#7ee787', warn: '#e3b341', bad: '#ff7b72' }
 const THEMES: Record<string, Palette> = {
   midnight: MIDNIGHT,
-  coral:    { accent: '#e8836b', text: '#e6e1dc', muted: '#9a918a', faint: '#3d3633', good: '#a3d9a5', warn: '#f2c46d', bad: '#ef6f6c' },
-  nord:     { accent: '#88c0d0', text: '#eceff4', muted: '#7b88a1', faint: '#3b4252', good: '#a3be8c', warn: '#ebcb8b', bad: '#bf616a' },
-  rose:     { accent: '#c4a7e7', text: '#e0def4', muted: '#908caa', faint: '#26233a', good: '#9ccfd8', warn: '#f6c177', bad: '#eb6f92' },
-  gruvbox:  { accent: '#fabd2f', text: '#ebdbb2', muted: '#a89984', faint: '#3c3836', good: '#b8bb26', warn: '#fe8019', bad: '#fb4934' },
-  mono:     { accent: '#ffffff', text: '#d0d0d0', muted: '#808080', faint: '#3a3a3a', good: '#d0d0d0', warn: '#ffffff', bad: '#ffffff' },
+  coral:    { bg: '#1c1816', accent: '#e8836b', text: '#e6e1dc', muted: '#9a918a', faint: '#3d3633', good: '#a3d9a5', warn: '#f2c46d', bad: '#ef6f6c' },
+  nord:     { bg: '#2e3440', accent: '#88c0d0', text: '#eceff4', muted: '#7b88a1', faint: '#3b4252', good: '#a3be8c', warn: '#ebcb8b', bad: '#bf616a' },
+  rose:     { bg: '#191724', accent: '#c4a7e7', text: '#e0def4', muted: '#908caa', faint: '#26233a', good: '#9ccfd8', warn: '#f6c177', bad: '#eb6f92' },
+  gruvbox:  { bg: '#282828', accent: '#fabd2f', text: '#ebdbb2', muted: '#a89984', faint: '#3c3836', good: '#b8bb26', warn: '#fe8019', bad: '#fb4934' },
+  mono:     { bg: '#101010', accent: '#ffffff', text: '#d0d0d0', muted: '#808080', faint: '#3a3a3a', good: '#d0d0d0', warn: '#ffffff', bad: '#ffffff' },
 }
 
 // ─── Advisor: fable high; se falhar (cota/limite/sobrecarga), opus 5.5 high ──
@@ -131,6 +131,12 @@ async function refreshMeter($: { session: { usage: () => Promise<Parameters<type
   }
 }
 
+async function applyTheme($: Parameters<typeof refreshMeter>[0] & { store: { set: (k: string, v: string) => Promise<unknown> }; ui: { open: (a: { id: string; title: string; backgroundColor?: string }) => Promise<unknown> } }, name: string) {
+  await update($, theme, () => name)
+  await $.store.set('cockpit.theme', name)
+  await $.ui.open({ id: PANE, title: 'cockpit', backgroundColor: (THEMES[name] ?? MIDNIGHT).bg })
+}
+
 let startDir = ''
 export const register: Register = on => {
   // ─── Início: comando, painel e relógio ────────────────────────────────────
@@ -143,7 +149,7 @@ export const register: Register = on => {
     const savedRouter = await $.store.get('cockpit.router')
     if (typeof savedRouter === 'boolean') await update($, routerOn, () => savedRouter)
 
-    void $.ui.open({ id: PANE, title: 'cockpit' })
+    void $.ui.open({ id: PANE, title: 'cockpit', backgroundColor: (THEMES[(await read($, theme))] ?? MIDNIGHT).bg })
     // cada registro isolado: uma falha não derruba os outros
     const attempts: Array<() => Promise<unknown>> = [
       () =>
@@ -244,8 +250,7 @@ export const register: Register = on => {
     const [cmd, arg] = e.args.trim().split(/\s+/)
     if (cmd === 'tema' && arg) {
       if (!THEMES[arg]) return { text: `Tema "${arg}" não existe. Temas: ${Object.keys(THEMES).join(', ')}` }
-      await update($, theme, () => arg)
-      await $.store.set('cockpit.theme', arg)
+      await applyTheme($, arg)
       return { text: `Tema: ${arg}` }
     }
     if (cmd === 'anotar') return { text: `Anotador de prints (cole, marque, copie e cole de volta aqui): ${ANNOTATOR}` }
@@ -335,7 +340,8 @@ export const register: Register = on => {
   // ─── O painel ─────────────────────────────────────────────────────────────
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const c: Palette = THEMES[await read($, theme)] ?? MIDNIGHT
+    const themeName = await read($, theme)
+    const c: Palette = THEMES[themeName] ?? MIDNIGHT
     const m = await read($, meter)
     const r = await read($, route)
     const rOn = await read($, routerOn)
@@ -432,6 +438,16 @@ export const register: Register = on => {
               </Text>
             </Box>
           ))}
+        </Section>
+
+        <Section title="tema">
+          <Box flexWrap="wrap">
+            {Object.keys(THEMES).map(n => (
+              <Button key={n} plain onPress={() => void applyTheme($, n)}>
+                <Text color={n === themeName ? c.accent : c.muted} bold={n === themeName}>{n === themeName ? `[${n}]` : n} </Text>
+              </Button>
+            ))}
+          </Box>
         </Section>
 
         <Section title={`subagentes · ${running.length} ativos`}>
