@@ -27,6 +27,7 @@ if ($acct -ne 'a') {
   if (-not (Test-Path $env:CLAUDE_CONFIG_DIR)) { Write-Host "super-claude: primeira vez na conta $acct: faça /login dentro do Claude." }
 }
 $env:SUPER_CLAUDE_ACCOUNT = $acct
+$env:COCKPIT_DIR = $cockpit
 Write-Host "super-claude: conta $acct"
 if ($env:SUPER_CLAUDE_NO_WORKTREE) { $useWt = $false }
 if ((git rev-parse --is-inside-work-tree 2>$null) -ne 'true') { $useWt = $false }

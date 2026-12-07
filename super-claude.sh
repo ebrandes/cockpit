@@ -5,6 +5,7 @@
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 command -v claude >/dev/null || { echo "claude não encontrado no PATH" >&2; exit 1; }
 export CLAUDE_CODE_NO_FLICKER="${CLAUDE_CODE_NO_FLICKER:-1}"   # tela cheia: o painel encaixa na direita
+export COCKPIT_DIR="$DIR"
 
 # ── contas: cada conta tem a sua pasta de login (CLAUDE_CONFIG_DIR). "a" = a padrão (~/.claude), "b" = ~/.claude-b
 SC_HOME="${SUPER_CLAUDE_HOME:-$HOME/.super-claude}"; mkdir -p "$SC_HOME"

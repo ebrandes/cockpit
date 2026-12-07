@@ -196,15 +196,19 @@ export const register: Register = on => {
 
   on('command.run', { command: 'anotar' }, async $ => {
     const { platform } = await $.session.info()
+    // página local do repositório (sem conta, sem internet); o artifact fica só de reserva
+    const dir = (await $.env.get('COCKPIT_DIR').catch(() => undefined)) ?? ''
+    const local = dir !== '' ? `${dir.replace(/[\\/]+$/, '')}/annotator/index.html` : ''
+    const target = local !== '' ? (platform === 'windows' ? local : `file://${local}`) : ANNOTATOR
     const argv =
-      platform === 'macos' ? ['open', ANNOTATOR] : platform === 'windows' ? ['cmd', '/c', 'start', '', ANNOTATOR] : ['xdg-open', ANNOTATOR]
+      platform === 'macos' ? ['open', target] : platform === 'windows' ? ['cmd', '/c', 'start', '', target] : ['xdg-open', target]
     try {
       const r = await $.process.run(argv)
-      if (r.exitCode === 0) return { text: 'Anotador aberto no navegador. Cole o print com Ctrl+V, marque, clique em "copiar imagem" e cole aqui com Ctrl+V.' }
+      if (r.exitCode === 0) return { text: 'Anotador aberto. Cole o print com Ctrl+V, marque, clique em "copiar imagem" e cole aqui com Ctrl+V.' }
     } catch {
       /* cai no link abaixo */
     }
-    return { text: `Não consegui abrir o navegador. Abra: ${ANNOTATOR}` }
+    return { text: `Não consegui abrir o navegador. Abra: ${target}` }
   })
 
   on('command.run', { command: 'cockpit' }, async ($, e) => {
