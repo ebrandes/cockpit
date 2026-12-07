@@ -1,4 +1,4 @@
-# Instala/atualiza o comando `super-claude` no seu $PROFILE do PowerShell.
+﻿# Instala/atualiza o comando `super-claude` no seu $PROFILE do PowerShell.
 # Remove qualquer definição antiga (função ou alias) e grava a nova. Pode rodar quantas vezes quiser.
 $dir = (Resolve-Path $PSScriptRoot).Path
 $launcher = Join-Path $dir 'super-claude.ps1'

@@ -1,4 +1,4 @@
-# wt-clean (PowerShell): apaga worktrees do super-claude já mergeadas, sem perder nada.
+﻿# wt-clean (PowerShell): apaga worktrees do super-claude já mergeadas, sem perder nada.
 # Só remove se: sem alterações sem commit E (ponta da branch já no principal OU PR mergeado com esse commit, via gh).
 param([switch]$Quiet, [string]$Only = '')
 function Say($m) { if (-not $Quiet) { Write-Host $m } }

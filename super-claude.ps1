@@ -1,4 +1,4 @@
-# super-claude: Claude Code em modo bypass, com painel cockpit à direita e uma worktree própria por sessão.
+﻿# super-claude: Claude Code em modo bypass, com painel cockpit à direita e uma worktree própria por sessão.
 # Advisor: fable high, com opus 5.5 high de reserva.
 # Uso: super-claude [args do claude]     --here  = não criar worktree desta vez
 $cockpit = $PSScriptRoot
@@ -24,7 +24,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
 Set-Content -Path $acctFile -Value $acct
 if ($acct -ne 'a') {
   $env:CLAUDE_CONFIG_DIR = Join-Path $HOME ".claude-$acct"
-  if (-not (Test-Path $env:CLAUDE_CONFIG_DIR)) { Write-Host "super-claude: primeira vez na conta $acct: faça /login dentro do Claude." }
+  if (-not (Test-Path $env:CLAUDE_CONFIG_DIR)) { Write-Host "super-claude: primeira vez na conta ${acct}: faça /login dentro do Claude." }
 }
 $env:SUPER_CLAUDE_ACCOUNT = $acct
 $env:COCKPIT_DIR = $cockpit
