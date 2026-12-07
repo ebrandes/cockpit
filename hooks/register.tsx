@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ModelCompleteRequest, ModelCompleteResult, Register, RenderChildren } from 'claude-code'
 
-import type { Agent, AdvisorState, Limit, Meter, Route, Turn } from '../types'
+import type { Agent, AdvisorState, Tree, Limit, Meter, Route, Turn } from '../types'
 
 // ─── Estado ──────────────────────────────────────────────────────────────────
 const PANE = 'cockpit'
@@ -16,6 +16,7 @@ const meter = atom({ plugin: 'cockpit', key: 'meter' } as const, { limits: [] } 
 const agents = atom({ plugin: 'cockpit', key: 'agents' } as const, [] as Agent[], { shape: 'agents-1' })
 const turn = atom({ plugin: 'cockpit', key: 'turn' } as const, { startUsd: 0, lastUsd: 0 } as Turn)
 const advisor = atom({ plugin: 'cockpit', key: 'advisor' } as const, { calls: 0, last: '', fallbacks: 0, busy: false } as AdvisorState, { shape: 'advisor-1' })
+const trees = atom({ plugin: 'cockpit', key: 'trees' } as const, [] as Tree[], { shape: 'trees-1' })
 const tick = atom({ plugin: 'cockpit', key: 'tick' } as const, 0)
 
 // ─── Temas (edite / adicione à vontade) ───────────────────────────────────────
@@ -38,6 +39,26 @@ const ADVISORS = [
 const ADVISOR_SYSTEM =
   'Você é o advisor sênior de uma sessão do Claude Code. Dê conselho curto, direto e acionável em português: ' +
   'o que fazer, o que evitar, riscos e o próximo passo. Sem enrolação, no máximo 12 linhas.'
+
+type Run = (argv: string[], init?: { cwd?: string }) => Promise<{ exitCode: number; stdout: string }>
+// Lê as worktrees do super-claude (sc-*/.claude/worktrees) só com git local: nada de rede.
+async function readTrees(run: Run, here: string): Promise<Tree[]> {
+  const ls = await run(['git', 'worktree', 'list', '--porcelain'])
+  if (ls.exitCode !== 0) return []
+  const out: Tree[] = []
+  const base = (await run(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])).stdout.trim() || 'origin/main'
+  for (const block of ls.stdout.split(/\n\n+/)) {
+    const path = /^worktree (.+)$/m.exec(block)?.[1]?.replace(/\\/g, '/')
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]
+    if (!path || !branch || !(/\/\.claude\/worktrees\//.test(path) || /\/sc-[^/]*$/.test(path))) continue
+    const dirty = (await run(['git', '-C', path, 'status', '--porcelain'])).stdout.trim() !== ''
+    const merged = (await run(['git', 'merge-base', '--is-ancestor', branch, base])).exitCode === 0
+    const moved = (await run(['git', 'reflog', 'show', `refs/heads/${branch}`])).stdout.trim().split('\n').length > 1
+    const isHere = here.replace(/\\/g, '/').startsWith(path)
+    out.push({ branch, dirty, merged: merged && moved, isHere })
+  }
+  return out
+}
 
 type Complete = (req: ModelCompleteRequest) => Promise<ModelCompleteResult>
 async function askAdvisor(complete: Complete, question: string, context: string) {
@@ -86,9 +107,21 @@ function compactAdvice(pct: number | undefined, c: Palette) {
   return { text: 'compacte já (auto vem aí)', color: c.bad }
 }
 
+async function refreshTrees($: { process: { run: Run } } & Parameters<typeof update>[0], here: string) {
+  try {
+    const list = await readTrees(argv => $.process.run(argv, { cwd: here }), here)
+    await update($, trees, () => list)
+  } catch {
+    /* sem git ou sem permissão: a seção só fica vazia */
+  }
+}
+
+let startDir = ''
 export const register: Register = on => {
   // ─── Início: comando, painel e relógio ────────────────────────────────────
   on('session.start', async ($, e, next) => {
+    startDir = e.cwd
+    void refreshTrees($, startDir)
     const saved = await $.store.get('cockpit.theme')
     if (typeof saved === 'string' && THEMES[saved]) await update($, theme, () => saved)
     const savedRouter = await $.store.get('cockpit.router')
@@ -123,6 +156,7 @@ export const register: Register = on => {
     // Redesenha a cada 30s para os contadores de reset andarem.
     $.clock.every(30_000, () => {
       void $.clock.now().then(now => update($, tick, () => now))
+      void refreshTrees($, startDir)
     })
     void $.clock.now().then(now => update($, tick, () => now))
 
@@ -250,6 +284,7 @@ export const register: Register = on => {
     const t = await read($, turn)
     const list = await read($, agents)
     const adv = await read($, advisor)
+    const wts = await read($, trees)
     const now = (await read($, tick)) || Date.now()
     const mdl = shortModel((await read($, model)) || '—')
     const eff = (await read($, effort)) || '—'
@@ -327,6 +362,18 @@ export const register: Register = on => {
           <Row k="reserva" v="opus 5.5 · high" />
           <Row k="consultas" v={`${adv.calls}${adv.fallbacks ? ` · ${adv.fallbacks} na reserva` : ''}`} />
           <Row k="última" v={adv.busy ? 'pensando…' : adv.last || '—'} color={adv.busy ? c.warn : c.text} />
+        </Section>
+
+        <Section title={`worktrees · ${wts.length}`}>
+          {wts.length === 0 && <Text color={c.muted}>nenhuma do super-claude</Text>}
+          {wts.map(w => (
+            <Box justifyContent="space-between">
+              <Text color={w.isHere ? c.accent : c.text}>{w.isHere ? '● ' : ''}{w.branch.replace(/^sc-/, '')}</Text>
+              <Text color={w.merged && !w.dirty ? c.good : w.dirty ? c.warn : c.muted}>
+                {w.dirty ? 'alterada' : w.merged ? 'mergeada' : 'em andamento'}
+              </Text>
+            </Box>
+          ))}
         </Section>
 
         <Section title={`subagentes · ${running.length} ativos`}>

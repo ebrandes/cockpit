@@ -22,3 +22,8 @@ Qualquer dúvida, mantém e diz o motivo. Na próxima abertura ele também varre
 - `-w`, `--resume` e `--continue` seguem o comportamento normal do claude
 - limpeza manual: `wt-clean.sh` (bash) ou `wt-clean.ps1` (PowerShell)
 - comando do advisor no Claude: `/conselho <pergunta>` (`/advisor` é nativo e não pode ser usado)
+
+## Compatibilidade
+Windows (PowerShell 5/7 e Git Bash/MSYS2), macOS (zsh/bash 3.2, PowerShell 7) e Linux. Os scripts `.sh` não usam
+recursos de bash 4+, e os `.ps1` montam caminhos com `Join-Path`. No Mac/Linux use `./install.sh`; em qualquer
+sistema com PowerShell, `pwsh -File install.ps1`.

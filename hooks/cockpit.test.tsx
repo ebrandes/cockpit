@@ -40,3 +40,24 @@ test('advisor cai para o opus 5.5 quando o fable falha', async ($, on) => {
   expect(used).toEqual(['claude-fable-5-2', 'claude-opus-5-5'])
   expect(JSON.stringify(r)).toContain('opus 5.5')
 })
+
+test('o painel lista worktrees e marca a mergeada', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'x' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__cockpit__advisor' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', (_, e) => {
+    const a = e.argv.join(' ')
+    const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '' } })
+    if (a.includes('worktree list')) return ok('worktree /r\nbranch refs/heads/main\n\nworktree /r/.claude/worktrees/sc-1\nbranch refs/heads/sc-1\n') as never
+    if (a.includes('symbolic-ref')) return ok('origin/main\n') as never
+    if (a.includes('reflog')) return ok('a\nb\n') as never
+    return ok('') as never // status limpo, merge-base 0 = mergeada
+  })
+  await $.session.start({ cwd: '/r', surface: 'terminal', isInteractive: true })
+  await new Promise(r => setTimeout(r, 50))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const w = await ui.find({ type: 'Text', text: /mergeada|em andamento|nenhuma/ })
+  expect(w?.text).toBe('mergeada')
+  await ui.unmount()
+})
