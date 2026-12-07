@@ -60,7 +60,7 @@ canvas{max-width:100%;max-height:100%;box-shadow:0 10px 40px rgba(0,0,0,.35);bor
     <button id="open" title="Abrir arquivo">abrir…</button>
     <input type="file" id="file" accept="image/*" hidden>
   </div>
-  <div class="grp"><button class="cta" id="copy" title="Copiar imagem (Ctrl+C)">copiar imagem</button></div>
+  <div class="grp"><button id="save" title="Salvar PNG em Downloads (Ctrl+S)">salvar PNG</button><button class="cta" id="copy" title="Copiar imagem (Ctrl+C)">copiar imagem</button></div>
 </div>
 <div class="stage" id="stage">
   <div class="empty" id="empty"><div><b>Cole um print aqui (Ctrl+V)</b>ou arraste um arquivo · ou clique em “abrir…”</div></div>
@@ -135,13 +135,24 @@ $('clear').onclick=()=>{if(items.length){redo=[];items=[];draw();say('marcaçõe
 $('open').onclick=()=>$('file').click()
 $('file').onchange=e=>{const f=e.target.files[0];if(f)load(f)}
 
+function save(){
+  if(!img){say('cole uma imagem primeiro');return}
+  commitText()
+  cv.toBlob(b=>{const a=document.createElement('a');const n='anotado-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.png';a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();say('salvo: '+n+' (Downloads) → no Claude use /anotada')},'image/png')
+}
 async function copy(){
   if(!img){say('cole uma imagem primeiro');return}
   commitText()
-  const blob=await new Promise(r=>cv.toBlob(r,'image/png'))
-  try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);say('copiado ✓ cole no Claude Code (Alt+V / Ctrl+V)')}
-  catch{$('outimg').src=URL.createObjectURL(blob);$('out').style.display='grid'}
+  try{
+    // Promise dentro do ClipboardItem: funciona no Safari e no Chrome
+    const blobP=new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('sem imagem')),'image/png'))
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blobP})])
+    say('copiado ✓ no Claude Code: Ctrl+V (ou salve o PNG e use /anotada)')
+  }catch{
+    save()   // o navegador não deixou copiar: salva o arquivo em vez disso
+  }
 }
+$('save').onclick=save
 $('copy').onclick=copy
 $('closeout').onclick=()=>$('out').style.display='none'
 
@@ -157,6 +168,7 @@ document.addEventListener('keydown',e=>{
   if(mod&&k==='z'){e.preventDefault();e.shiftKey?redoF():undo();return}
   if(mod&&k==='y'){e.preventDefault();redoF();return}
   if(mod&&k==='c'){e.preventDefault();copy();return}
+  if(mod&&k==='s'){e.preventDefault();save();return}
   if(mod)return
   const t=TOOLS.find(x=>x[1].toLowerCase()===k);if(t)setTool(t[0])
   if(k>='1'&&k<='8')setColor(COLORS[+k-1])

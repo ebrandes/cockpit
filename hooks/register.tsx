@@ -155,11 +155,12 @@ export const register: Register = on => {
           isReadOnly: true,
         }),
       () => $.command.register({ name: 'conselho', description: 'Pede conselho ao advisor (fable high → opus 5.5 high): /conselho <pergunta>' }),
+      () => $.command.register({ name: 'anotada', description: 'Envia ao Claude o PNG anotado mais recente de Downloads: /anotada <o que quer saber>' }),
       () => $.command.register({ name: 'anotar', description: 'Abre o anotador de prints no navegador (cole com Ctrl+V, marque, copie e cole aqui)' }),
       () =>
         $.command.register({
           name: 'cockpit',
-          description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /conselho <pergunta>',
+          description: 'Painel lateral · /cockpit tema <nome> · /cockpit router on|off · /cockpit temas · /anotar · /anotada · /conselho <pergunta>',
         }),
     ]
     const failed: string[] = []
@@ -223,6 +224,18 @@ export const register: Register = on => {
       /* cai no link abaixo */
     }
     return { text: `Não consegui abrir o navegador. Abra: ${target}` }
+  })
+
+  on('command.run', { command: 'anotada' }, async ($, e) => {
+    const home = ((await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined)) ?? '').replace(/[\\/]+$/, '')
+    if (home === '') return { text: 'Não achei a sua pasta pessoal para procurar em Downloads.' }
+    const dir = `${home}/Downloads`
+    const files = (await $.fs.list(dir).catch(() => [])).filter(f => f.kind === 'file' && /^anotado.*\.png$/i.test(f.name))
+    const newest = files.sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
+    if (!newest) return { text: `Nenhum "anotado-*.png" em ${dir}. No anotador, clique em "salvar PNG" e tente de novo.` }
+    const ask = e.args.trim() || 'Descreva o que está marcado e o que as marcações pedem.'
+    void $.prompt.submit({ text: `Leia a imagem anotada em ${dir}/${newest.name} (as setas, caixas e textos são instruções minhas). ${ask}` })
+    return { text: `Enviando ${newest.name} ao Claude…` }
   })
 
   on('command.run', { command: 'cockpit' }, async ($, e) => {

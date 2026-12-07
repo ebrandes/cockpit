@@ -10,6 +10,7 @@ Comandos:
 - `/cockpit temas` lista os temas · `/cockpit tema nord` troca (fica salvo)
 - `/cockpit router on|off`
 - `/anotar` abre `annotator/index.html` (local, sem conta nem internet) no navegador
+- `/anotada <pergunta>` envia ao Claude o `anotado-*.png` mais recente de ~/Downloads (botão "salvar PNG" no anotador)
 
 Temas ficam no objeto `THEMES` em `hooks/register.tsx`; regras do router em `classify()`.
 
