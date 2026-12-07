@@ -54,7 +54,7 @@ test('o painel lista worktrees e marca a mergeada', async ($, on) => {
     return ok('') as never // status limpo, merge-base 0 = mergeada
   })
   await $.session.start({ cwd: '/r', surface: 'terminal', isInteractive: true })
-  await $.session.usage().catch(() => undefined)
+  await new Promise(r => (globalThis as unknown as { setTimeout: (f: () => void, ms: number) => void }).setTimeout(r as () => void, 50))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const w = await ui.find({ type: 'Text', text: /mergeada|em andamento|nenhuma/ })
   expect(w?.text).toBe('mergeada')
