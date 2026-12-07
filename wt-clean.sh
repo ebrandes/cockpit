@@ -12,7 +12,9 @@ done
 say() { [ "$quiet" = 1 ] || echo "$@"; }
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { say "wt-clean: fora de um repositório git."; exit 0; }
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+# caminhos no formato do git (C:/... no Windows, /... no Linux/Mac) para comparar iguais em qualquer sistema
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+[ -n "$common" ] || common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 main_wt="$(dirname "$common")"
 git -C "$main_wt" fetch --quiet origin 2>/dev/null
 base="$(git -C "$main_wt" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)"
@@ -28,14 +30,14 @@ handle() {
   [ -n "$wt" ] || return
   [ "$wt" = "$main_wt" ] && return
   case "$wt" in */.claude/worktrees/*|*/sc-*) ;; *) return ;; esac     # só as nossas
-  if [ -n "$only" ] && [ "$(cd "$only" 2>/dev/null && pwd)" != "$wt" ]; then return; fi
+  if [ -n "$only" ] && [ "$(git -C "$only" rev-parse --show-toplevel 2>/dev/null)" != "$wt" ]; then return; fi
   if [ -z "$br" ]; then say "mantida  $wt  (sem branch)"; kept=$((kept+1)); return; fi
   if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
     say "mantida  $br  (alterações sem commit)"; kept=$((kept+1)); return
   fi
   local tip merged=0 moved
   tip="$(git -C "$main_wt" rev-parse "refs/heads/$br")"
-  moved="$(git -C "$main_wt" reflog show "refs/heads/$br" 2>/dev/null | wc -l)"
+  moved="$(git -C "$main_wt" reflog show "refs/heads/$br" 2>/dev/null | wc -l | tr -d ' ')"
   if git -C "$main_wt" merge-base --is-ancestor "$tip" "$base" 2>/dev/null; then
     # ponta já no principal: só vale se a branch teve trabalho (evita apagar worktree recém-criada de outra sessão)
     [ "$moved" -gt 1 ] && merged=1

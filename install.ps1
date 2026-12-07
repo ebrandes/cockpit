@@ -1,6 +1,7 @@
 # Instala/atualiza o comando `super-claude` no seu $PROFILE do PowerShell.
 # Remove qualquer definição antiga (função ou alias) e grava a nova. Pode rodar quantas vezes quiser.
 $dir = (Resolve-Path $PSScriptRoot).Path
+$launcher = Join-Path $dir 'super-claude.ps1'
 $begin = '# >>> super-claude >>>'; $end = '# <<< super-claude <<<'
 if (-not (Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }
 $text = Get-Content $PROFILE -Raw; if ($null -eq $text) { $text = '' }
@@ -25,7 +26,7 @@ $text = [regex]::Replace($text, '(?im)^[ \t]*(Set-Alias|New-Alias|sal)[ \t]+(-Na
 
 $new = @"
 $begin
-function super-claude { & '$dir\super-claude.ps1' @args }
+function super-claude { & '$launcher' @args }
 $end
 "@
 Set-Content -Path $PROFILE -Value ($text.TrimEnd() + "`r`n`r`n" + $new + "`r`n") -Encoding UTF8

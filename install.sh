@@ -2,8 +2,11 @@
 # Instala/atualiza o comando `super-claude` no zsh/bash. Substitui definição antiga. Pode rodar várias vezes.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 BEGIN='# >>> super-claude >>>'; END='# <<< super-claude <<<'
-for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
-  [ -f "$rc" ] || { [ "$rc" = "$HOME/.zshrc" ] && [ "${SHELL##*/}" = zsh ] && touch "$rc" || continue; }
+cur="${SHELL##*/}"
+for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile"; do
+  if [ ! -f "$rc" ]; then
+    case "$cur:$rc" in zsh:*/.zshrc|bash:*/.bashrc) touch "$rc" ;; *) continue ;; esac
+  fi
   cp "$rc" "$rc.bak"
   # remove bloco anterior, função antiga (conta chaves) e alias antigo
   awk -v b="$BEGIN" -v e="$END" '
@@ -15,7 +18,7 @@ for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
   cat >> "$rc" <<EOT
 
 $BEGIN
-super-claude() { "$DIR/super-claude.sh" "\$@"; }
+super-claude() { bash "$DIR/super-claude.sh" "\$@"; }
 $END
 EOT
   echo "ok: super-claude instalado em $rc (backup: $rc.bak)"

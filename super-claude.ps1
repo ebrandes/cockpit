@@ -18,7 +18,7 @@ if ((git rev-parse --is-inside-work-tree 2>$null) -ne 'true') { $useWt = $false 
 
 $wtArgs = @(); $name = ''; $root = ''
 if ($useWt) {
-  & "$cockpit\wt-clean.ps1" -Quiet
+  & (Join-Path $cockpit 'wt-clean.ps1') -Quiet
   $name = 'sc-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
   $root = (git rev-parse --show-toplevel)
   $wtArgs = @('--worktree', $name)
@@ -28,7 +28,7 @@ if ($useWt) {
 & claude --plugin-dir $cockpit --dangerously-skip-permissions @wtArgs @rest
 
 if ($useWt) {
-  $path = Join-Path $root ".claude\worktrees\$name"
-  if (Test-Path $path) { & "$cockpit\wt-clean.ps1" -Only $path }
-  Write-Host "Para limpar depois do merge: & '$cockpit\wt-clean.ps1'"
+  $path = Join-Path (Join-Path $root '.claude') (Join-Path 'worktrees' $name)
+  if (Test-Path $path) { & (Join-Path $cockpit 'wt-clean.ps1') -Only $path }
+  Write-Host ("Para limpar depois do merge: & '" + (Join-Path $cockpit 'wt-clean.ps1') + "'")
 }
