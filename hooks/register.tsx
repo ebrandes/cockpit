@@ -52,12 +52,14 @@ async function readTrees(run: Run, here: string): Promise<Tree[]> {
     const path = /^worktree (.+)$/m.exec(block)?.[1]?.replace(/\\/g, '/')
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]
     if (!path || !branch || !(/\/\.claude\/worktrees\//.test(path) || /\/sc-[^/]*$/.test(path))) continue
-    const changes = (await run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=all'])).stdout.split('\n').filter(l => l.trim() !== '' && !l.startsWith('?? .claude/')).length
+    const lines = (await run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=all'])).stdout.split('\n').filter(l => l.trim() !== '' && !l.startsWith('?? .claude/'))
+    const changes = lines.length
+    const first = lines[0]?.trim() ?? ''
     const dirty = changes > 0
     const merged = (await run(['git', 'merge-base', '--is-ancestor', branch, base])).exitCode === 0
     const moved = (await run(['git', 'reflog', 'show', `refs/heads/${branch}`])).stdout.trim().split('\n').length > 1
     const isHere = here.replace(/\\/g, '/').startsWith(path)
-    out.push({ branch, dirty, changes, merged: merged && moved, isHere })
+    out.push({ branch, dirty, changes, first, merged: merged && moved, isHere })
   }
   return out
 }
@@ -426,7 +428,7 @@ export const register: Register = on => {
             <Box justifyContent="space-between">
               <Text color={w.isHere ? c.accent : c.text}>{w.isHere ? '● ' : ''}{w.branch.replace(/^worktree-/, '').replace(/^sc-/, '')}</Text>
               <Text color={w.merged && !w.dirty ? c.good : w.dirty ? c.warn : c.muted}>
-                {w.dirty ? `${w.changes} alteraç${w.changes === 1 ? 'ão' : 'ões'}` : w.merged ? 'mergeada' : 'em andamento'}
+                {w.dirty ? (w.first.length > 28 ? `${w.first.slice(0, 27)}…` : w.first) : w.merged ? 'mergeada' : 'em andamento'}
               </Text>
             </Box>
           ))}
